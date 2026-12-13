@@ -1,0 +1,21 @@
+# SHA-256 of each NeoForge file (../src/<path>) as of the last time its Fabric replacement
+# (src/<path>, with pureTest/ read as test/) was brought in step.
+# Written by `./gradlew updateCounterparts`.
+fc612037ab92ef656310874ad1ca101c86ba6d655aea8a9f3283b716d2a8b660  main/java/com/gatedjei/Config.java
+2e48343e4986a0825cba35fa4c31f3d07a8fcee59ad3bf730d43fdc5b0ece049  main/java/com/gatedjei/GatedJei.java
+0633ce211db5d9e477f5d0508f201c42e1f4ec1bbd21a0c30685ad13f32f3a68  main/java/com/gatedjei/command/GateCommands.java
+8ede6dcbf5646e253a7cd8c22530021d3e5f473321f6ec5aff694d4eee78f3d7  main/java/com/gatedjei/compat/CompatMixinPlugin.java
+5e7d7c8f75e5395427e8e70b0671a5a3cc3b579318c6d564f087ff9c314c95a8  main/java/com/gatedjei/compat/ExternalDisplay.java
+e3ac8b4b08ee579a2ed35a611a971f5d8e75303c323e0a604d3970076119261b  main/java/com/gatedjei/compat/mixin/lootjournal/ItemPickupEventMixin.java
+b832034f14a411210e55d6e852569263c3ab5da262218d815b25d9488d002d76  main/java/com/gatedjei/compat/mixin/pickupnotifier/ItemDisplayEntryMixin.java
+7312d2e29dc890c0db776531d33a3c114a09a6ad60ed1d6d527e8cc403e7a1e0  main/java/com/gatedjei/discovery/ClientDiscoveryHandler.java
+8d449b03a04475a20f1ca7ee985352e1d97cdff291b28a977f24d4179faf7914  main/java/com/gatedjei/discovery/ComprehensionTables.java
+1816c7eff8c8bf1356f250dddfce3be6c32e1435a2cbcbeab71480605683a1c8  main/java/com/gatedjei/discovery/DiscoveryStorage.java
+fa65331a05be0c04e2e5b7a753e1118b520c123816c3736ecf147966842f653d  main/java/com/gatedjei/discovery/ItemComprehension.java
+95d9f304e84dbad8346fc8970a2257dfd405f5bce5f7eadaea8fe1e843e0ffc2  main/java/com/gatedjei/discovery/ItemFrameDiscoveryHandler.java
+868d94f7c06692b9be8efdf1ee9344246ef764df7f614dce480299f64248c6b4  main/java/com/gatedjei/jei/RecipeGate.java
+7c23c53b1a51d591a3cac13a8d9bc7fed2f1c728969ce580cdf121d8c7359cbd  main/java/com/gatedjei/mixin/AbstractContainerMenuMixin.java
+c7b87f6473201c3a44c5fa02ae56a7fc6504466d39089562b5de3de710e7b9d7  main/java/com/gatedjei/mixin/InventoryMixin.java
+de3e1bccd8ea12618c7b24d1a014792a6fbf1ced46ef3fceead642c5f8d43ba9  main/java/com/gatedjei/mixin/PlayerMixin.java
+3dee5ce806725c168f8b9cb89a7a952eeafe03d8ce86012ed2af97a73e562fe4  main/java/com/gatedjei/notify/ComprehensionNotices.java
+5644b4e89f2cfb144240f7c90636f73e841da03cb28a4b734b7d984bda17b5db  test/java/com/gatedjei/discovery/ComprehensionTablesTest.java

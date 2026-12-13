@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "gatedjei",
+  "version": "${version}",
+  "name": "${mod_name}",
+  "description": "${mod_description}",
+  "authors": [
+    "${mod_authors}"
+  ],
+  "license": "${mod_license}",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.gatedjei.GatedJei"
+    ],
+    "jei_mod_plugin": [
+      "com.gatedjei.jei.GatedJeiPlugin"
+    ]
+  },
+  "mixins": [
+    "gatedjei.mixins.json",
+    "gatedjei.pickupnotifier.mixins.json",
+    "gatedjei.lootjournal.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.15.0",
+    "minecraft": "${minecraft_version}",
+    "java": ">=21",
+    "fabric-api": "*",
+    "jei": ">=19"
+  }
+}

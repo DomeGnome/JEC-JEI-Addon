@@ -1,0 +1,357 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+}
+
+// =====================================================================================
+// JEI Gated Discovery -- Fabric build.
+//
+// One codebase, two loaders. This build compiles the NeoForge build's sources (../src/main)
+// and tests (../src/test, ../src/pureTest) together with this directory's src, and a file
+// here REPLACES the file at the same path there. Every class that touches a loader API has a
+// replacement here; everything else (discovery state, observation queue, satisfaction rule,
+// notice feed, toast, compat decorator, ...) is compiled unchanged from ../src/main.
+//
+// The NeoForge build is not modified by any of this and does not know it exists.
+//
+//     cd fabric && ./gradlew build      ->  build/libs/gatedjei-fabric-<version>.jar
+//
+// Each replacement starts with a header naming what differs from its NeoForge counterpart.
+// `checkCounterparts` (part of `check`, so part of `build`) fails when one of those
+// counterparts changes, so a NeoForge-side fix cannot silently miss the Fabric jar.
+// =====================================================================================
+
+// ---- shared metadata, read from the NeoForge build so the two jars never drift ----
+
+def neoProps = new Properties()
+file('../gradle.properties').withInputStream { neoProps.load(it) }
+def shared = { String key ->
+    String value = neoProps.getProperty(key)
+    if (value == null) {
+        throw new GradleException("../gradle.properties has no '${key}', which the Fabric build reads.")
+    }
+    return value.trim()
+}
+
+def modId = shared('mod_id')
+def minecraftVersion = shared('minecraft_version')
+def jeiVersion = shared('jei_version')
+
+version = shared('mod_version')
+group = shared('mod_group')
+
+base {
+    archivesName = "${modId}-fabric"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_21
+    targetCompatibility = JavaVersion.VERSION_21
+}
+
+// ---- source sharing ----
+
+def sharedSrc = file('../src').canonicalFile
+def fabricSrc = file('src').canonicalFile
+
+/**
+ * The NeoForge build's source roots (under ../src) that this build compiles, each mapped to
+ * the root here (under src) whose files replace its files. Both of that build's test roots
+ * map to this build's one test root.
+ */
+def sharedRoots = [
+    'main/java'     : 'main/java',
+    'main/resources': 'main/resources',
+    'pureTest/java' : 'test/java',
+    'test/java'     : 'test/java',
+]
+
+/** NeoForge-only files that have no Fabric counterpart and must stay out of this build. */
+def neoForgeOnly = [
+    'main/resources': ['META-INF/neoforge.mods.toml'],
+]
+
+/** Every file under {@code dir}, as a '/'-separated path relative to it. */
+def relativeFilesUnder = { File dir ->
+    if (!dir.isDirectory()) {
+        return [] as Set<String>
+    }
+    def root = dir.toPath()
+    return fileTree(dir).files.collect { root.relativize(it.toPath()).toString().replace('\\', '/') } as Set<String>
+}
+
+/**
+ * The files of one shared root that a Fabric file replaces: every path present both there and
+ * in the Fabric root it maps to. Derived rather than listed, so adding a replacement is just a
+ * matter of creating the file.
+ */
+def replacedPaths = { String sharedRoot ->
+    def sharedDir = new File(sharedSrc, sharedRoot)
+    return relativeFilesUnder(new File(fabricSrc, sharedRoots[sharedRoot]))
+            .findAll { new File(sharedDir, it).isFile() } as Set<String>
+}
+
+def excludeFromShared = { String sharedRoot ->
+    def sharedPrefix = new File(sharedSrc, sharedRoot).canonicalPath + File.separator
+    def drop = replacedPaths(sharedRoot) + (neoForgeOnly[sharedRoot] ?: [])
+    // A Spec rather than a pattern: a pattern would also match the Fabric file at the same
+    // relative path, which is precisely the one that has to stay.
+    return { FileTreeElement element ->
+        !element.directory
+                && element.file.canonicalPath.startsWith(sharedPrefix)
+                && drop.contains(element.relativePath.pathString)
+    }
+}
+
+/** Adds every shared root that maps to {@code fabricRoot}, minus the files replaced here. */
+def addShared = { SourceDirectorySet dirs, String fabricRoot ->
+    sharedRoots.findAll { it.value == fabricRoot }.keySet().each { sharedRoot ->
+        dirs.srcDir new File(sharedSrc, sharedRoot)
+        dirs.exclude excludeFromShared(sharedRoot)
+    }
+}
+
+addShared(sourceSets.main.java, 'main/java')
+addShared(sourceSets.main.resources, 'main/resources')
+// The NeoForge build's own tests, run here against the Fabric replacements. They name no
+// loader API; what they need is a bootstrapped game, which BootstrapExtension (src/test)
+// provides in place of FML.
+addShared(sourceSets.test.java, 'test/java')
+
+repositories {
+    maven {
+        name = 'BlameJared (JEI)'
+        url = 'https://maven.blamejared.com/'
+        content { includeGroup 'mezz.jei' }
+    }
+    maven {
+        name = 'ModMaven'
+        url = 'https://modmaven.dev'
+        content { includeGroup 'mezz.jei' }
+    }
+}
+
+loom {
+    mixin {
+        defaultRefmapName = "${modId}.refmap.json"
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraftVersion}"
+    // Official Mojang names, the same names the NeoForge build compiles against, so the shared
+    // sources compile here unchanged. Loom remaps the finished jar to intermediary.
+    mappings loom.officialMojangMappings()
+
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+
+    // Compile against the JEI API only; the full JEI jar is pulled in for the dev client.
+    // The Fabric API artifact brings the common API with it, as jei-<mc>-common-api-intermediary;
+    // naming jei-<mc>-common-api here as well would put every API class on the classpath twice.
+    modCompileOnly "mezz.jei:jei-${minecraftVersion}-fabric-api:${jeiVersion}"
+    modRuntimeOnly "mezz.jei:jei-${minecraftVersion}-fabric:${jeiVersion}"
+
+    testImplementation platform('org.junit:junit-bom:5.10.2')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // Loads the test classpath through Fabric Loader (mixins, access wideners, mod metadata),
+    // which is what lets Fabric API's transfer lookups work inside a unit test.
+    testImplementation "net.fabricmc:fabric-loader-junit:${project.loader_version}"
+}
+
+// ---- fabric.mod.json ----
+
+// The template stays valid JSON (Loom parses it at configuration time), so every placeholder sits
+// inside a string and the mod id and mixin config names are written out literally.
+processResources {
+    // JSON-escaped, without the surrounding quotes, so a quote in a description cannot break the file.
+    def jsonString = { String value -> groovy.json.JsonOutput.toJson(value)[1..-2] }
+    def props = [
+        version          : project.version.toString(),
+        mod_name         : jsonString(shared('mod_name')),
+        mod_description  : jsonString(shared('mod_description')),
+        mod_license      : jsonString(shared('mod_license')),
+        mod_authors      : jsonString(shared('mod_authors')),
+        minecraft_version: minecraftVersion,
+    ]
+    inputs.properties props
+    filesMatching('fabric.mod.json') {
+        expand props
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+}
+
+tasks.named('compileJava', JavaCompile).configure {
+    // Same guard as the NeoForge build: a core-mixin target that does not exist fails the build
+    // rather than becoming an injection that silently never applies.
+    options.compilerArgs += ['-AMSG_TARGET_ELEMENT_NOT_FOUND=error']
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+    // DiscoveryStorage writes under the game directory, which is the working directory here.
+    def runDir = layout.buildDirectory.dir('test-run').get().asFile
+    workingDir = runDir
+    doFirst { runDir.mkdirs() }
+    testLogging {
+        events 'passed', 'failed', 'skipped'
+        exceptionFormat = 'full'
+    }
+}
+
+// =====================================================================================
+// Counterpart tracking.
+//
+// A Fabric replacement is a fork of one NeoForge file (main code or test). counterparts.sha256
+// records the hash of each NeoForge counterpart as it was when its replacement was last
+// brought in step.
+// If a counterpart changes, `check` fails and names it: port the change into the Fabric
+// file, then run `./gradlew updateCounterparts` to record it as synced.
+// =====================================================================================
+
+def counterpartsFile = file('counterparts.sha256')
+
+def sha256 = { File f ->
+    java.security.MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString()
+}
+
+def currentCounterparts = {
+    def out = new TreeMap<String, String>()
+    sharedRoots.keySet().each { sharedRoot ->
+        replacedPaths(sharedRoot).each { path ->
+            def key = "${sharedRoot}/${path}".toString()
+            out[key] = sha256(new File(sharedSrc, key))
+        }
+    }
+    return out
+}
+
+def recordedCounterparts = {
+    def out = new TreeMap<String, String>()
+    if (counterpartsFile.isFile()) {
+        counterpartsFile.eachLine { line ->
+            def trimmed = line.trim()
+            if (trimmed && !trimmed.startsWith('#')) {
+                def parts = trimmed.split(/\s+/, 2)
+                out[parts[1]] = parts[0]
+            }
+        }
+    }
+    return out
+}
+
+tasks.register('checkCounterparts') {
+    group = 'verification'
+    description = 'Fails if a NeoForge file with a Fabric replacement changed since the replacement was synced.'
+    inputs.files(fileTree(sharedSrc))
+    inputs.files(fileTree(fabricSrc))
+    inputs.files(counterpartsFile).optional()
+    doLast {
+        def current = currentCounterparts()
+        def recorded = recordedCounterparts()
+        def problems = []
+        current.each { path, hash ->
+            if (!recorded.containsKey(path)) {
+                problems << "  ${path}: new replacement, not recorded yet"
+            } else if (recorded[path] != hash) {
+                problems << "  ${path}: the NeoForge file changed since its Fabric replacement was synced"
+            }
+        }
+        recorded.keySet().findAll { !current.containsKey(it) }.each { path ->
+            problems << "  ${path}: recorded, but no Fabric replacement exists for it any more"
+        }
+        if (!problems.isEmpty()) {
+            throw new GradleException("checkCounterparts: ${problems.size()} counterpart(s) out of step:\n"
+                    + problems.join('\n')
+                    + "\nPort the NeoForge change into the Fabric file at the same path under fabric/src"
+                    + " (../src/pureTest maps to fabric/src/test), then run `./gradlew updateCounterparts`.")
+        }
+        logger.lifecycle("checkCounterparts: ${current.size()} Fabric replacement(s) in step with NeoForge.")
+    }
+}
+
+tasks.register('updateCounterparts') {
+    group = 'verification'
+    description = 'Records every NeoForge counterpart as synced. Run after porting a NeoForge change.'
+    doLast {
+        def lines = ['# SHA-256 of each NeoForge file (../src/<path>) as of the last time its Fabric replacement',
+                     '# (src/<path>, with pureTest/ read as test/) was brought in step.',
+                     '# Written by `./gradlew updateCounterparts`.']
+        currentCounterparts().each { path, hash -> lines << "${hash}  ${path}".toString() }
+        counterpartsFile.text = lines.join('\n') + '\n'
+        logger.lifecycle("updateCounterparts: recorded ${lines.size() - 3} counterpart(s).")
+    }
+}
+
+tasks.named('check').configure {
+    dependsOn tasks.named('checkCounterparts')
+}
+
+// =====================================================================================
+// Offline check of the compat mixin targets against real Fabric jars:
+//
+//     ./gradlew verifyCompatTargets -PcompatJars=/path/PickUpNotifier-...-Fabric.jar,/path/loot_journal-fabric-...jar
+//
+// The Fabric compat mixins select by NAME only ("<init>", "getEntryName", "displayName"):
+// a third-party Fabric jar is in intermediary names in production but Mojang names in a dev
+// run, so no single descriptor matches both. That is safe only while each name is unique
+// in its class, so this checks exactly that.
+// =====================================================================================
+
+def compatMixinTargets = [
+    [mixin: 'com.gatedjei.compat.mixin.pickupnotifier.ItemDisplayEntryMixin',
+     className: 'fuzs.pickupnotifier.client.gui.entry.ItemDisplayEntry',
+     members: ['<init>', 'getEntryName']],
+    [mixin: 'com.gatedjei.compat.mixin.lootjournal.ItemPickupEventMixin',
+     className: 'dev.obscuria.lootjournal.client.events.ItemPickupEvent',
+     members: ['<init>', 'displayName']],
+]
+
+tasks.register('verifyCompatTargets') {
+    group = 'verification'
+    description = 'Checks the compat mixins\' name-only targets against real Fabric mod jars (-PcompatJars=a.jar,b.jar).'
+    doLast {
+        def raw = (project.findProperty('compatJars') ?: '').toString()
+        def jars = raw.split(',').collect { it.trim() }.findAll { !it.isEmpty() }.collect { file(it) }
+        if (jars.isEmpty()) {
+            println 'verifyCompatTargets: no -PcompatJars given, nothing to check.'
+            return
+        }
+        def missing = jars.findAll { !it.isFile() }
+        if (!missing.isEmpty()) {
+            throw new GradleException("verifyCompatTargets: no such file(s): ${missing*.path}")
+        }
+        def classpath = jars*.absolutePath.join(File.pathSeparator)
+        def failures = []
+        def checked = 0
+        compatMixinTargets.each { target ->
+            def proc = new ProcessBuilder(['javap', '-p', '-cp', classpath, target.className])
+                    .redirectErrorStream(true).start()
+            def output = proc.inputStream.text
+            proc.waitFor()
+            if (proc.exitValue() != 0) {
+                println "verifyCompatTargets: ${target.className} is in none of the supplied jars -- skipped."
+                return
+            }
+            def simpleName = target.className.substring(target.className.lastIndexOf('.') + 1)
+            target.members.each { name ->
+                def pattern = name == '<init>' ? ~/[\s.]\Q${simpleName}\E\(/ : ~/\s\Q${name}\E\(/
+                def count = output.readLines().count { it =~ pattern }
+                checked++
+                if (count != 1) {
+                    failures << "  ${target.className}#${name}: found ${count} member(s) with that name, need exactly 1" +
+                                " -- ${target.mixin} selects by name only."
+                }
+            }
+        }
+        if (!failures.isEmpty()) {
+            throw new GradleException("verifyCompatTargets: ${failures.size()} target(s) no longer match:\n"
+                    + failures.join('\n'))
+        }
+        println "verifyCompatTargets: ${checked} name-only target(s) verified against ${jars.size()} jar(s)."
+    }
+}

@@ -1,0 +1,14 @@
+pluginManagement {
+    repositories {
+        maven {
+            name = 'Fabric'
+            url = 'https://maven.fabricmc.net/'
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+// A standalone build, deliberately NOT included from ../settings.gradle: the NeoForge build stays
+// exactly as it is and never sees this one. Run it from this directory (cd fabric && ./gradlew build).
+rootProject.name = 'gatedjei-fabric'
