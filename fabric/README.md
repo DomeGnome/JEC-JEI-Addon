@@ -1,7 +1,8 @@
 # JEI Gated Discovery: Fabric build
 
-The Fabric 1.21.1 build of the mod. It shares its code with the NeoForge build in the
-repository root, and nothing in this directory changes how that build works.
+The Fabric build of the mod, for Minecraft 1.21 and 1.21.1. It shares its code with the
+NeoForge build in the repository root, and nothing in this directory changes how that build
+works.
 
 ## Building
 
@@ -15,8 +16,26 @@ license are read from the root `gradle.properties`, so the two jars always match
 
 ## Installing
 
-Client only. Needs Minecraft 1.21.1, Fabric Loader 0.16.3 or newer, Fabric API, and JEI for
-Fabric (19.x).
+Client only. Needs Minecraft 1.21 or 1.21.1, Fabric Loader 0.16.3 or newer, Fabric API, and
+JEI for Fabric (19.x) built for that Minecraft version.
+
+## Minecraft 1.21
+
+The jar is built against 1.21.1 and declares `>=1.21 <=1.21.1`. That 1.21 is covered is
+checked rather than assumed:
+
+    ./gradlew build -PbuildAgainst=1.21
+
+compiles the same sources against Minecraft 1.21, with the newest Fabric API and JEI
+published for it (`fabric_version_1_21` and `jei_version_1_21` in `gradle.properties`), runs
+the whole test suite there, and writes the jar to `build/mc-1.21/libs`. Unzipped, that jar
+is identical to the release jar except for the `Fabric-Minecraft-Version` line in the
+manifest, which Fabric Loader does not read: every class, the mixin refmap and
+`fabric.mod.json` come out byte for byte the same. Recheck it (`diff -r` of the two
+unzipped jars) after changing code that touches the game, Fabric API or JEI; if they ever
+differ, 1.21 needs a jar of its own.
+
+Minecraft 1.21.2 and later changed items and recipes enough to need a separate port.
 
 ## How the code is shared
 

@@ -188,11 +188,11 @@ processResources {
     // JSON-escaped, without the surrounding quotes, so a quote in a description cannot break the file.
     def jsonString = { String value -> groovy.json.JsonOutput.toJson(value)[1..-2] }
     def props = [
-        version          : project.version.toString(),
-        mod_name         : jsonString(shared('mod_name')),
-        mod_description  : jsonString(shared('mod_description')),
-        mod_license      : jsonString(shared('mod_license')),
-        mod_authors      : jsonString(shared('mod_authors')),
+        version             : project.version.toString(),
+        mod_name            : jsonString(shared('mod_name')),
+        mod_description     : jsonString(shared('mod_description')),
+        mod_license         : jsonString(shared('mod_license')),
+        mod_authors         : jsonString(shared('mod_authors')),
         minecraft_dependency: project.minecraft_dependency.toString(),
     ]
     inputs.properties props
