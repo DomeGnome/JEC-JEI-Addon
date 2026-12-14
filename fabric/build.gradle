@@ -33,8 +33,29 @@ def shared = { String key ->
 }
 
 def modId = shared('mod_id')
-def minecraftVersion = shared('minecraft_version')
-def jeiVersion = shared('jei_version')
+
+// ---- which Minecraft to compile and test against ----
+
+// By default the NeoForge build's version, which the release jar is built on.
+// `-PbuildAgainst=1.21` builds the same sources against Minecraft 1.21 instead, with the Fabric
+// API and JEI published for 1.21, into build/mc-1.21 -- the check behind the jar's claim to run
+// on 1.21 as well (README.md, "Minecraft 1.21").
+def releaseMinecraft = shared('minecraft_version')
+def toolchains = [
+    (releaseMinecraft): [fabricApi: project.fabric_version, jei: shared('jei_version')],
+    '1.21'            : [fabricApi: project.fabric_version_1_21, jei: project.jei_version_1_21],
+]
+def minecraftVersion = (project.findProperty('buildAgainst') ?: releaseMinecraft).toString()
+if (!toolchains.containsKey(minecraftVersion)) {
+    throw new GradleException("-PbuildAgainst=${minecraftVersion}: gradle.properties records no Fabric API"
+            + " and JEI versions for it (known: ${toolchains.keySet().join(', ')}).")
+}
+def fabricApiVersion = toolchains[minecraftVersion].fabricApi
+def jeiVersion = toolchains[minecraftVersion].jei
+if (minecraftVersion != releaseMinecraft) {
+    // Kept apart from the release build's outputs, so the two can be compared.
+    layout.buildDirectory = layout.projectDirectory.dir("build/mc-${minecraftVersion}")
+}
 
 version = shared('mod_version')
 group = shared('mod_group')
@@ -143,7 +164,7 @@ dependencies {
     mappings loom.officialMojangMappings()
 
     modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabricApiVersion}"
 
     // Compile against the JEI API only; the full JEI jar is pulled in for the dev client.
     // The Fabric API artifact brings the common API with it, as jei-<mc>-common-api-intermediary;
@@ -172,7 +193,7 @@ processResources {
         mod_description  : jsonString(shared('mod_description')),
         mod_license      : jsonString(shared('mod_license')),
         mod_authors      : jsonString(shared('mod_authors')),
-        minecraft_version: minecraftVersion,
+        minecraft_dependency: project.minecraft_dependency.toString(),
     ]
     inputs.properties props
     filesMatching('fabric.mod.json') {
