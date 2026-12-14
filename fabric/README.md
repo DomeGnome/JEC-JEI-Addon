@@ -15,7 +15,7 @@ license are read from the root `gradle.properties`, so the two jars always match
 
 ## Installing
 
-Client only. Needs Minecraft 1.21.1, Fabric Loader 0.15 or newer, Fabric API, and JEI for
+Client only. Needs Minecraft 1.21.1, Fabric Loader 0.16.3 or newer, Fabric API, and JEI for
 Fabric (19.x).
 
 ## How the code is shared

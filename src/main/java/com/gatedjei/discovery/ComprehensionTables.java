@@ -65,8 +65,9 @@ public final class ComprehensionTables {
      *
      * <p>Roughly 1300 items in vanilla, of which a handful are variant-capable. Each probe is
      * wrapped: a modded item that throws while reporting its default components or capabilities
-     * must not take down discovery, and the conservative outcome (absent from both tables) only
-     * risks extra comprehension work, never a missed discovery.
+     * must not take down discovery. Such an item is put IN both tables: being in a table only ever
+     * costs extra comprehension work, while being left out lets the fast path skip a stack that
+     * may carry a variant or fluid never seen before.
      */
     public static ComprehensionTables build() {
         Set<Item> variant = identitySet();
@@ -83,14 +84,16 @@ public final class ComprehensionTables {
                     variant.add(item);
                 }
             } catch (Throwable ignored) {
-                // Treated as not variant-capable; costs a comprehension, loses nothing.
+                // Unknown, so treated as variant-capable: costs a comprehension, never a discovery.
+                variant.add(item);
             }
             try {
                 if (new ItemStack(item).getCapability(Capabilities.FluidHandler.ITEM) != null) {
                     fluid.add(item);
                 }
             } catch (Throwable ignored) {
-                // Same: conservative in the safe direction.
+                // Same: unknown counts as fluid-capable, so a known item is still comprehended.
+                fluid.add(item);
             }
         }
 
